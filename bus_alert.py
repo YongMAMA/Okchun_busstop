@@ -231,6 +231,47 @@ if __name__ == "__main__":
         print("양평군 버스도착 정보 웹 서버 시작")
         print("브라우저에서 http://localhost:5000 을 여세요.")
         app.run(host="0.0.0.0", port=5000, debug=False)
+    elif "--summary" in sys.argv:
+        # Hourly full summary mode
+        now_str = time.strftime("%Y-%m-%d %H:%M")
+        lines = [f"🕐 *{now_str} 버스 도착 현황*\n"]
+        for station_id, info in STATIONS.items():
+            items = get_bus_arrivals(station_id)
+            buses = []
+            for item in items:
+                route = str(item.get("routeName", "")).strip()
+                flag = str(item.get("flag", "")).upper()
+                if not route or flag not in ("RUN", "PASS"):
+                    continue
+                sec1 = item.get("predictTimeSec1")
+                min1 = item.get("predictTime1")
+                predict = 0
+                if sec1:
+                    try: predict = int(sec1)
+                    except: pass
+                if predict <= 0 and min1:
+                    try: predict = int(min1) * 60
+                    except: pass
+                if predict <= 0:
+                    continue
+                dest = str(item.get("routeDestName", "")).strip()
+                loc = item.get("locationNo1", "?")
+                buses.append((predict, route, dest, loc))
+            buses.sort()
+            lines.append(f"📍 *{info['name']}*")
+            if buses:
+                for predict, route, dest, loc in buses:
+                    lines.append(f"  {route}번 → {dest} | {format_arrival_time(predict)} ({loc}번 전)")
+            else:
+                lines.append("  운행 정보 없음")
+            lines.append("")
+        message = "\n".join(lines)
+        # Telegram 4096자 제한 대응
+        if len(message) > 4096:
+            message = message[:4090] + "\n..."
+        send_telegram(message)
+        print("정시 현황 발송 완료")
+
     elif "--ci" in sys.argv:
         # GitHub Actions mode: poll every 30s for 290s (fits inside a 5-min cron window)
         print("GitHub Actions CI 모드 시작 (290초간 30초 간격 폴링)")
