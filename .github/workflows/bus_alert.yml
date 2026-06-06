@@ -1,4 +1,4 @@
-name: Bus Alert
+name: Bus Alert # re-enable cron
 
 on:
   schedule:
