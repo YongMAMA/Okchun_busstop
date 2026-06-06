@@ -15,7 +15,7 @@ env:
 jobs:
   alert:
     runs-on: ubuntu-latest
-    timeout-minutes: 6
+    timeout-minutes: 11
 
     steps:
       - name: Checkout

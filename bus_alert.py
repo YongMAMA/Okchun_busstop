@@ -275,7 +275,7 @@ if __name__ == "__main__":
     elif "--ci" in sys.argv:
         # GitHub Actions mode: poll every 30s for 290s (fits inside a 5-min cron window)
         print("GitHub Actions CI 모드 시작 (290초간 30초 간격 폴링)")
-        end_time = time.time() + 290
+        end_time = time.time() + 540
         check_buses()
         while time.time() < end_time:
             time.sleep(30)
