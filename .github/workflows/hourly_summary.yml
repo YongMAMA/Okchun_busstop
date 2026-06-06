@@ -2,7 +2,7 @@ name: Hourly Bus Summary
 
 on:
   schedule:
-    - cron: '0 * * * *'   # 매시 정각 (UTC 기준)
+    - cron: '0 20-23,0-11 * * *'   # KST 05:00~20:00 (UTC 20:00~11:00)
   workflow_dispatch:
 
 env:
