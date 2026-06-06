@@ -229,6 +229,12 @@ if __name__ == "__main__":
         app.run(host="0.0.0.0", port=5000, debug=False)
     elif "--summary" in sys.argv:
         # Hourly full summary mode
+        # KST = UTC+9, 발송 허용 시간: 05:00~20:00
+        import datetime
+        kst_hour = (datetime.datetime.utcnow().hour + 9) % 24
+        if kst_hour >= 20 or kst_hour < 5:
+            print(f"[SKIP] KST {kst_hour:02d}시 — 발송 제한 시간 (20:00~05:00)")
+            sys.exit(0)
         now_str = time.strftime("%Y-%m-%d %H:%M")
         lines = [f"🕐 *{now_str} 버스 도착 현황*\n"]
         for station_id, info in STATIONS.items():
