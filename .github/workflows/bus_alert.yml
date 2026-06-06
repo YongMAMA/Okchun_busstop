@@ -1,0 +1,35 @@
+name: Bus Alert
+
+on:
+  schedule:
+    - cron: '*/5 * * * *'   # 5분마다 실행
+  workflow_dispatch:         # 수동 실행 버튼
+
+concurrency:
+  group: bus-alert
+  cancel-in-progress: false  # 이전 실행이 끝날 때까지 대기
+
+jobs:
+  alert:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: 'pip'
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Run bus alert
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          SERVICE_KEY: ${{ secrets.SERVICE_KEY }}
+        run: python bus_alert.py --ci

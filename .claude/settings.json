@@ -1,0 +1,12 @@
+{
+  "permissions": {
+    "allow": [
+      "PowerShell(Get-Command *)",
+      "PowerShell(Get-Content *)",
+      "PowerShell(Get-ChildItem *)",
+      "PowerShell(python3.11 -c *)",
+      "PowerShell(python3.11 -m pip show *)",
+      "PowerShell(python3.11 bus_alert.py *)"
+    ]
+  }
+}

@@ -1,0 +1,429 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>양평군 버스도착 정보</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&amp;family=Inter:wght@400;500;600&amp;display=swap');
+        
+        body {
+            font-family: 'Noto Sans KR', 'Malgun Gothic', system-ui, -apple-system, sans-serif;
+        }
+        
+        .station-card {
+            transition: transform 0.2s cubic-bezier(0.4, 0, 0.2, 1), 
+                        box-shadow 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+        
+        .station-card:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 20px 25px -5px rgb(0 0 0 / 0.1), 0 8px 10px -6px rgb(0 0 0 / 0.1);
+        }
+        
+        .bus-row {
+            transition: background-color 0.1s ease;
+        }
+        
+        .bus-row:hover {
+            background-color: #f8fafc;
+        }
+        
+        .time-value {
+            font-feature-settings: "tnum";
+            font-variant-numeric: tabular-nums;
+        }
+        
+        .section-header {
+            background: linear-gradient(135deg, #1e40af 0%, #2563eb 100%);
+        }
+        
+        .meta-label {
+            font-size: 0.65rem;
+            letter-spacing: 0.02em;
+            text-transform: uppercase;
+            color: #64748b;
+            font-weight: 600;
+        }
+        
+        .info-grid {
+            font-size: 0.75rem;
+        }
+    </style>
+</head>
+<body class="bg-slate-100">
+    <div class="max-w-[1200px] mx-auto px-4 py-8">
+        <!-- Header -->
+        <div class="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-y-3 mb-6">
+            <div class="flex items-center gap-x-4">
+                <div class="w-14 h-14 rounded-3xl bg-blue-700 flex items-center justify-center shadow-inner flex-shrink-0">
+                    <i class="fas fa-bus text-white text-4xl"></i>
+                </div>
+                <div>
+                    <h1 class="text-4xl font-bold tracking-tighter text-slate-900">양평군 버스도착 정보</h1>
+                    <p class="text-slate-500 text-sm mt-0.5">경기버스 공공데이터 · 실시간 출도착 현황</p>
+                </div>
+            </div>
+            
+            <div class="flex items-center gap-x-3">
+                <button onclick="refreshAll()" 
+                        class="inline-flex items-center gap-x-2 px-5 py-2.5 rounded-2xl bg-white hover:bg-slate-50 active:bg-slate-100 border border-slate-200 shadow-sm text-sm font-semibold text-slate-700 transition-colors">
+                    <i class="fas fa-sync-alt"></i>
+                    <span>전체 새로고침</span>
+                </button>
+                
+                <div class="text-right">
+                    <div id="last-updated" class="font-mono text-sm text-slate-500 tabular-nums">--:--:--</div>
+                    <div class="text-emerald-600 text-xs font-medium">30초마다 자동 갱신</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Stations -->
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-5" id="stations-grid">
+            <!-- Populated dynamically by JS -->
+        </div>
+
+        <div class="mt-8 text-center text-[10px] text-slate-400">
+            데이터 출처: 경기도 버스정보시스템 (getBusArrivalListv2) · 5분 전 도착정보가 아닌, 출도착 정보가 있는 모든 버스 노선 표시
+        </div>
+    </div>
+
+    <script>
+        const SERVICE_KEY = '6988c3f7df286bff460ea225a364aba0327b4cd4df643074f9381de171c25ed8';
+        
+        const STATIONS = [
+            { id: '240000251', name: '용천3리입구 상행', showAllRoutes: true },
+            { id: '240000250', name: '용천3리입구 하행', showAllRoutes: true },
+            { id: '240000072', name: '양평터미널', showAllRoutes: false }
+        ];
+        
+        let lastData = {};
+        let autoTimer = null;
+
+        function formatSeconds(sec) {
+            if (sec === undefined || sec === null || sec === '' || sec === '0') {
+                return '정보 없음';
+            }
+            const n = parseInt(sec, 10);
+            if (isNaN(n) || n <= 0) return '곧 도착';
+            const m = Math.floor(n / 60);
+            const s = n % 60;
+            if (m > 0) {
+                return s > 0 ? `${m}분 ${s}초` : `${m}분`;
+            }
+            return `${s}초`;
+        }
+
+        // Correctly interpret the two different time fields the API provides
+        function getArrivalSeconds(bus, n) {
+            // Prefer the explicit seconds field (predictTimeSec1 / predictTimeSec2)
+            const secField = bus['predictTimeSec' + n];
+            if (secField !== undefined && secField !== null && secField !== '' && secField != 0) {
+                const s = parseInt(secField, 10);
+                if (!isNaN(s) && s > 0) return s;
+            }
+            // Fallback: predictTime1 / predictTime2 is usually expressed in **minutes**
+            const minField = bus['predictTime' + n];
+            if (minField !== undefined && minField !== null && minField !== '' && minField != 0) {
+                const m = parseInt(minField, 10);
+                if (!isNaN(m) && m > 0) return m * 60;   // convert minutes → seconds for display
+            }
+            return 0;
+        }
+
+        function getFlagBadge(flag) {
+            if (!flag) return '';
+            const f = String(flag).toUpperCase();
+            if (f === 'RUN') {
+                return '<span class="px-2 py-0.5 text-xs font-semibold rounded-full bg-emerald-100 text-emerald-700">운행중</span>';
+            }
+            if (f === 'PASS') {
+                return '<span class="px-2 py-0.5 text-xs font-semibold rounded-full bg-amber-100 text-amber-700">통과</span>';
+            }
+            return `<span class="px-2 py-0.5 text-xs font-semibold rounded-full bg-slate-100 text-slate-600">${flag}</span>`;
+        }
+
+        function renderStation(station) {
+            const { id, name } = station;
+            const buses = lastData[id] || [];
+            
+            let html = `
+                <div class="station-card bg-white border border-slate-200 rounded-3xl overflow-hidden shadow-sm" id="card-${id}">
+                    <div class="section-header px-5 py-4 text-white flex items-center justify-between">
+                        <div>
+                            <div class="font-bold text-2xl tracking-tight">${name}</div>
+                            <div class="text-blue-200 text-xs mt-0.5 font-mono">Station ID: ${id}</div>
+                        </div>
+                        <button onclick="refreshStation('${id}')" 
+                                class="px-3.5 py-1.5 text-xs rounded-2xl bg-white/20 hover:bg-white/30 active:bg-white/40 transition flex items-center gap-x-1.5 font-medium">
+                            <i class="fas fa-sync-alt text-sm"></i>
+                            <span>조회</span>
+                        </button>
+                    </div>
+            `;
+            
+            if (!buses.length) {
+                html += `
+                    <div class="p-8 text-center text-slate-400">
+                        <i class="fas fa-clock text-3xl mb-3 block opacity-40"></i>
+                        <div class="text-sm">현재 조회된 버스 정보가 없습니다.</div>
+                    </div>
+                `;
+            } else {
+                html += '<div class="divide-y divide-slate-100">';
+                
+                buses.forEach(bus => {
+                    const hasVeh = (bus.vehId1 && String(bus.vehId1).trim() !== '') ||
+                                   (bus.vehId2 && String(bus.vehId2).trim() !== '');
+
+                    // showAllRoutes가 false인 정류장은 운행차량 없으면 스킵
+                    if (!hasVeh && !station.showAllRoutes) return;
+
+                    const routeName = bus.routeName || '노선 미확인';
+                    const dest = bus.routeDestName || '목적지 미상';
+                    const flagHtml = getFlagBadge(bus.flag);
+
+                    // vehId 기준으로 운행 여부 판단
+                    const isActive1 = !!(bus.vehId1 && String(bus.vehId1).trim() !== '');
+                    const isActive2 = !!(bus.vehId2 && String(bus.vehId2).trim() !== '');
+
+                    const secs1 = getArrivalSeconds(bus, 1);
+                    const secs2 = getArrivalSeconds(bus, 2);
+                    const t1 = isActive1 && secs1 > 0 ? formatSeconds(secs1) : (hasVeh ? '정보 없음' : '당일 운행 없음');
+                    const t2 = isActive2 && secs2 > 0 ? formatSeconds(secs2) : '-';
+                    
+                    const loc1 = bus.locationNo1 || '-';
+                    const loc2 = bus.locationNo2 || '-';
+                    const plate1 = bus.plateNo1 || '-';
+                    const plate2 = bus.plateNo2 || '-';
+                    
+                    const low1 = (bus.lowPlate1 === '1' || bus.lowPlate1 === 1) ? '저상' : '';
+                    const low2 = (bus.lowPlate2 === '1' || bus.lowPlate2 === 1) ? '저상' : '';
+                    const seat1 = bus.remainSeatCnt1 || '-';
+                    const seat2 = bus.remainSeatCnt2 || '-';
+                    const crowd1 = bus.crowded1 || '';
+                    const crowd2 = bus.crowded2 || '';
+                    
+                    // Collect interesting extra fields for the "all info" row
+                    const extras = [];
+                    const interestingKeys = ['routeId', 'routeTypeCd', 'staOrder', 'turnSeq', 'vehId1', 'vehId2', 'crowded1', 'crowded2', 'remainSeatCnt1', 'remainSeatCnt2', 'lowPlate1', 'lowPlate2'];
+                    interestingKeys.forEach(k => {
+                        const v = bus[k];
+                        if (v !== undefined && v !== null && String(v).trim() !== '') {
+                            extras.push(`${k}: ${v}`);
+                        }
+                    });
+                    
+                    html += `
+                        <div class="bus-row px-5 py-4">
+                            <div class="flex items-baseline justify-between mb-2.5">
+                                <div class="flex items-center gap-x-3 min-w-0">
+                                    <span class="font-extrabold text-3xl text-blue-700 tabular-nums tracking-tighter">${routeName}</span>
+                                    <span class="text-slate-500 text-sm truncate">→ ${dest}</span>
+                                </div>
+                                <div class="flex-shrink-0">${flagHtml}</div>
+                            </div>
+                            
+                            <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                                <!-- First bus -->
+                                <div class="rounded-2xl border ${!hasVeh ? 'border-slate-200 bg-slate-100' : 'border-slate-200 bg-slate-50'} p-3">
+                                    <div class="flex items-center justify-between mb-1">
+                                        <div class="text-emerald-700 text-xs font-bold">첫번째 버스</div>
+                                    </div>
+                                    <div class="flex items-baseline gap-x-2">
+                                        <span class="text-2xl font-bold ${!hasVeh ? 'text-slate-400' : 'text-emerald-600'} time-value">${t1}</span>
+                                    </div>
+                                    <div class="mt-2.5 grid grid-cols-3 gap-x-1.5 text-xs ${!hasVeh ? 'opacity-40' : ''}">
+                                        <div>
+                                            <div class="meta-label">위치</div>
+                                            <div class="font-semibold text-slate-700">${loc1}번째 전</div>
+                                        </div>
+                                        <div>
+                                            <div class="meta-label">차량번호</div>
+                                            <div class="font-semibold text-slate-700 font-mono text-[11px]">${plate1}</div>
+                                        </div>
+                                        <div>
+                                            <div class="meta-label">저상 / 잔여석</div>
+                                            <div class="font-semibold text-slate-700">${low1 || '-'} / ${seat1}</div>
+                                        </div>
+                                    </div>
+                                    ${crowd1 ? `<div class="mt-1.5 text-[10px] text-orange-600 font-medium">혼잡도: ${crowd1}</div>` : ''}
+                                </div>
+                                
+                                <!-- Second bus -->
+                                <div class="rounded-2xl border border-slate-200 bg-slate-50 p-3">
+                                    <div class="flex items-center justify-between mb-1">
+                                        <div class="text-emerald-700 text-xs font-bold">두번째 버스</div>
+                                    </div>
+                                    <div class="flex items-baseline gap-x-2">
+                                        <span class="text-2xl font-bold text-emerald-600 time-value">${t2}</span>
+                                    </div>
+                                    <div class="mt-2.5 grid grid-cols-3 gap-x-1.5 text-xs">
+                                        <div>
+                                            <div class="meta-label">위치</div>
+                                            <div class="font-semibold text-slate-700">${loc2}번째 전</div>
+                                        </div>
+                                        <div>
+                                            <div class="meta-label">차량번호</div>
+                                            <div class="font-semibold text-slate-700 font-mono text-[11px]">${plate2}</div>
+                                        </div>
+                                        <div>
+                                            <div class="meta-label">저상 / 잔여석</div>
+                                            <div class="font-semibold text-slate-700">${low2 || '-'} / ${seat2}</div>
+                                        </div>
+                                    </div>
+                                    ${crowd2 ? `<div class="mt-1.5 text-[10px] text-orange-600 font-medium">혼잡도: ${crowd2}</div>` : ''}
+                                </div>
+                            </div>
+                            
+                            ${extras.length ? `
+                                <div class="mt-2.5 pt-2 border-t border-slate-100">
+                                    <div class="text-[10px] text-slate-400 font-mono leading-snug break-all">
+                                        ${extras.join(' · ')}
+                                    </div>
+                                </div>
+                            ` : ''}
+                        </div>
+                    `;
+                });
+                
+                html += '</div>';
+            }
+            
+            html += '</div>';
+            return html;
+        }
+
+        async function fetchStation(stationId) {
+            const url = `https://apis.data.go.kr/6410000/busarrivalservice/v2/getBusArrivalListv2?serviceKey=${SERVICE_KEY}&stationId=${stationId}&format=json`;
+            
+            const res = await fetch(url, { 
+                cache: 'no-store',
+                headers: { 'Accept': 'application/json' }
+            });
+            
+            if (!res.ok) {
+                throw new Error(`HTTP ${res.status}`);
+            }
+            
+            const json = await res.json();
+            
+            let list = [];
+            
+            // v2 shape (from the user's portal sample)
+            if (json.response && json.response.msgBody && json.response.msgBody.busArrivalList) {
+                list = json.response.msgBody.busArrivalList;
+            } 
+            // older shape fallback
+            else if (json.response && json.response.body && json.response.body.items) {
+                const it = json.response.body.items.item;
+                list = Array.isArray(it) ? it : (it ? [it] : []);
+            }
+            
+            // Keep buses that have at least route or arrival-related data
+            return list.filter(b => b && (b.routeName || b.flag || b.predictTime1 || b.predictTimeSec1 || b.routeDestName));
+        }
+
+        async function refreshStation(stationId, showLoading = true) {
+            const grid = document.getElementById('stations-grid');
+            let card = document.getElementById('card-' + stationId);
+            
+            if (!card) {
+                card = document.createElement('div');
+                card.id = 'card-' + stationId;
+                grid.appendChild(card);
+            }
+            
+            if (showLoading) {
+                card.innerHTML = `
+                    <div class="h-[240px] bg-white border border-slate-200 rounded-3xl flex items-center justify-center text-slate-400">
+                        <div class="flex items-center gap-x-2">
+                            <i class="fas fa-spinner fa-spin"></i>
+                            <span class="text-sm">조회 중...</span>
+                        </div>
+                    </div>
+                `;
+            }
+            
+            try {
+                const buses = await fetchStation(stationId);
+                lastData[stationId] = buses;
+                
+                const st = STATIONS.find(s => s.id === stationId);
+                card.outerHTML = renderStation(st);
+            } catch (err) {
+                console.error('Fetch error for', stationId, err);
+                const st = STATIONS.find(s => s.id === stationId);
+                const existing = document.getElementById('card-' + stationId);
+                if (existing) {
+                    existing.innerHTML = `
+                        <div class="bg-white border border-red-200 rounded-3xl p-5">
+                            <div class="text-red-600 font-semibold">${st.name}</div>
+                            <div class="text-sm text-red-500 mt-1">데이터를 불러오지 못했습니다.</div>
+                            <div class="text-[10px] text-red-400 mt-0.5 font-mono">${err.message}</div>
+                        </div>
+                    `;
+                }
+            }
+        }
+
+        async function refreshAll() {
+            const grid = document.getElementById('stations-grid');
+            grid.innerHTML = '';
+            
+            // Create skeleton cards immediately
+            STATIONS.forEach(st => {
+                const sk = document.createElement('div');
+                sk.id = 'card-' + st.id;
+                sk.innerHTML = `
+                    <div class="h-[240px] bg-white border border-slate-200 rounded-3xl flex items-center justify-center text-slate-400">
+                        <div class="flex items-center gap-x-2">
+                            <i class="fas fa-spinner fa-spin"></i>
+                            <span class="text-sm">조회 중...</span>
+                        </div>
+                    </div>
+                `;
+                grid.appendChild(sk);
+            });
+            
+            // Fetch all in parallel
+            await Promise.all(STATIONS.map(st => refreshStation(st.id, false)));
+            
+            // Update timestamp
+            const now = new Date();
+            document.getElementById('last-updated').textContent = 
+                now.toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
+        }
+
+        function startAutoRefresh() {
+            if (autoTimer) clearInterval(autoTimer);
+            autoTimer = setInterval(() => {
+                refreshAll();
+            }, 30000);
+        }
+
+        function init() {
+            // First paint
+            refreshAll().then(() => {
+                startAutoRefresh();
+            });
+            
+            // Keyboard support: press R to refresh everything
+            document.addEventListener('keydown', (e) => {
+                if ((e.key === 'r' || e.key === 'R') && document.activeElement.tagName !== 'INPUT' && document.activeElement.tagName !== 'TEXTAREA') {
+                    e.preventDefault();
+                    refreshAll();
+                }
+            });
+            
+            // Helpful hint in console
+            console.log('%c[양평군 버스도착 정보] R 키를 누르면 전체를 새로고침합니다. (30초 자동 갱신 중)', 'color:#64748b');
+        }
+        
+        window.onload = init;
+    </script>
+</body>
+</html>

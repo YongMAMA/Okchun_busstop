@@ -1,0 +1,11 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(Rename-Item \"D:\\\\bus_stop\\\\index \\(3\\).html\" \"D:\\\\bus_stop\\\\index.html\")",
+      "PowerShell(Rename-Item \"D:\\\\bus_stop\\\\index \\(3\\).html\" \"index.html\")",
+      "Skill(fewer-permission-prompts)",
+      "Skill(fewer-permission-prompts:*)",
+      "Bash(mkdir -p /mnt/d/bus_stop/.claude 2>/dev/null; echo done)"
+    ]
+  }
+}

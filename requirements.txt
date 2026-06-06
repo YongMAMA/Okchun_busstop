@@ -1,0 +1,5 @@
+﻿requests
+python-telegram-bot
+schedule
+python-dotenv
+flask  # optional: for 'python bus_alert.py --web' live viewer mode
