@@ -5,6 +5,9 @@ on:
     - cron: '0 * * * *'   # 매시 정각 (UTC 기준)
   workflow_dispatch:
 
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+
 jobs:
   summary:
     runs-on: ubuntu-latest

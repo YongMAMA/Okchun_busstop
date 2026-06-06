@@ -9,6 +9,9 @@ concurrency:
   group: bus-alert
   cancel-in-progress: false  # 이전 실행이 끝날 때까지 대기
 
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+
 jobs:
   alert:
     runs-on: ubuntu-latest
