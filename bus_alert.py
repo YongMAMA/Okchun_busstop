@@ -32,10 +32,6 @@ STATIONS = {
     "240000250": {
         "name": "용천3리입구 하행",
         "direction": "하행"
-    },
-    "240000072": {
-        "name": "양평터미널",
-        "direction": ""
     }
 }
 
@@ -275,7 +271,7 @@ if __name__ == "__main__":
     elif "--ci" in sys.argv:
         # GitHub Actions mode: poll every 30s for 290s (fits inside a 5-min cron window)
         print("GitHub Actions CI 모드 시작 (290초간 30초 간격 폴링)")
-        end_time = time.time() + 540
+        end_time = time.time() + 590
         check_buses()
         while time.time() < end_time:
             time.sleep(30)
