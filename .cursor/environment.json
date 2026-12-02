@@ -1,0 +1,11 @@
+{
+  "name": "Okchun bus and daily stock",
+  "install": "[ ! -d '/agent/repos/Okchun_busstop' ] || cd '/agent/repos/Okchun_busstop' || exit $?\nif [ -f .cursor/install.sh ]; then bash .cursor/install.sh; fi\n",
+  "start": "[ ! -d '/agent/repos/Okchun_busstop' ] || cd '/agent/repos/Okchun_busstop' || exit $?\nif [ -f .cursor/start.sh ]; then bash .cursor/start.sh; fi\n",
+  "ports": [
+    {
+      "name": "bus viewer",
+      "port": 5000
+    }
+  ]
+}
